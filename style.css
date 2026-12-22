@@ -2415,3 +2415,129 @@ canvas {
     font-size: 12px;
   }
 }
+
+/* v20 작은 태블릿·가로 저해상도 반응형 식 제작 공간(곱셈 영역 짤림 방지) */
+#viewCraft.active {
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+}
+
+.craft-layout {
+  min-height: 100%;
+  height: auto;
+}
+
+.craft-zones-column {
+  min-width: 0;
+  min-height: 0;
+}
+
+.op-zone-card {
+  min-height: 158px;
+}
+
+.zone-slots-row {
+  flex-wrap: wrap;
+}
+
+.drop-slot {
+  min-width: 84px;
+  flex: 1 1 88px;
+  max-width: 150px;
+}
+
+.result-preview {
+  min-width: 92px;
+  flex: 1 1 96px;
+  max-width: 170px;
+}
+
+.zone-footer {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 960px) {
+  .craft-layout {
+    gap: 10px;
+    padding: 8px 10px;
+  }
+  .craft-materials-box {
+    width: 34%;
+    min-width: 205px;
+    padding: 9px;
+    padding-bottom: 92px;
+  }
+  .op-zone-card {
+    padding: 9px 11px;
+    min-height: 136px;
+  }
+  .zone-badge {
+    font-size: 11.5px;
+    padding: 3px 8px;
+  }
+  .drop-slot,
+  .result-preview {
+    height: 42px;
+    font-size: 16px;
+  }
+  .tut-dialogue-dock.phase-craft {
+    left: 12px;
+    bottom: 10px;
+    max-width: min(360px, calc(100vw - 24px));
+  }
+  .tut-dialogue-dock.phase-craft .tut-portrait-frame {
+    width: 56px;
+    height: 56px;
+  }
+}
+
+@media (max-width: 720px), (max-height: 540px) {
+  .craft-layout {
+    flex-direction: column;
+    height: auto;
+    min-height: 100%;
+    padding: 8px;
+    padding-bottom: 96px;
+    gap: 8px;
+  }
+  .craft-materials-box {
+    width: 100%;
+    min-width: 0;
+    max-height: 185px;
+    padding-bottom: 12px;
+  }
+  .craft-zones-column {
+    flex: none;
+    gap: 8px;
+  }
+  .op-zone-card {
+    flex: none;
+    min-height: 128px;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+  .zone-slots-row {
+    padding: 6px;
+    gap: 6px;
+  }
+  .btn-zone-create {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+  .tut-dialogue-dock.phase-craft {
+    left: 10px;
+    bottom: 8px;
+    max-width: calc(100vw - 20px);
+  }
+  .tut-dialogue-dock.phase-craft .tut-portrait-frame {
+    width: 48px;
+    height: 48px;
+  }
+  .tut-dialogue-dock.phase-craft .tut-dlg-bubble {
+    padding: 7px 10px;
+  }
+  .tut-dialogue-dock.phase-craft .tut-dlg-text {
+    font-size: 11.5px;
+  }
+}
