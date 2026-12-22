@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>수식 코어 디펜스 v19 — 128x128 투박 픽셀 & 걷기 모션</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- 상단 HUD -->
+    <header id="topHud">
+      <div class="hud-left">
+        <span class="badge-wave" id="waveBadge">웨이브 1 / 6</span>
+        <span class="badge-phase" id="phaseBadge">기지 · 튜토리얼</span>
+        <span class="badge-cycle" id="cycleBadge">제트팩 해금 필요</span>
+        <div class="core-hp-wrap" title="중앙 기지 내구도">
+          <span class="hud-label">기지 HP</span>
+          <div class="bar-bg"><div class="bar-fill hp-fill" id="coreHpBar" style="width:100%"></div></div>
+          <span class="hud-val" id="coreHpText">120/120</span>
+        </div>
+        <div class="core-hp-wrap hidden" id="shieldHudWrap" title="병사 슈트 실드">
+          <span class="hud-label">슈트 실드</span>
+          <div class="bar-bg"><div class="bar-fill shield-fill" id="suitShieldBar" style="width:100%"></div></div>
+          <span class="hud-val" id="suitShieldText">60/60</span>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="score-pill" title="현재 점수 및 역대 최고 점수">
+          <span>🏆 <strong id="scoreVal">0</strong></span>
+          <span class="best-sub">최고 <b id="bestScoreVal">0</b></span>
+        </div>
+        <button type="button" class="btn-hud-codex" id="btnOpenCodex">📖 도감 0/36</button>
+        <div class="timer-box hidden" id="timerBox">
+          <span id="timerLabel">채굴 남은 시간</span>
+          <strong id="timerVal">40s</strong>
+        </div>
+        <button type="button" class="btn-hud-back hidden" id="btnBackToBase">🏠 기지 화면으로</button>
+      </div>
+    </header>
+
+    <!-- 튜토리얼 / 진행 배너 -->
+    <div id="tutorialBanner" class="tutorial-banner">
+      <span id="tutorialText">💡 <b>튜토리얼:</b> <b>[⚗️ 식 제작 공간]</b>에서 <b>2x</b>를 만든 뒤, <b>[💎 업그레이드]</b>에서 오른쪽 <b>2x</b> 식을 중앙 <b>[제트팩 해금]</b> 노드로 <b>드래그</b>해 넣으세요!</span>
+    </div>
+
+    <!-- 보유 유물 표시 바 (무한 모드 보스 격파 후 표시) -->
+    <div id="relicHudBar" class="relic-hud-bar hidden"></div>
+
+    <!-- 메인 스테이지 -->
+    <main id="mainStage">
+      <!-- 1. 기지 내부 씬 -->
+      <section id="viewBase" class="view-panel canvas-panel active">
+        <canvas id="baseCanvas"></canvas>
+        <div class="base-quick-bar">
+          <span class="base-hint" id="baseHintText">좌우 이동 후 구역 앞에서 <b>[구역 열기]</b>하거나 시설을 직접 터치하세요 · <b>채굴 1회 ↔ 방어 1회</b></span>
+        </div>
+      </section>
+
+      <!-- 2. 스크롤·줌 지원 26노드 마인드맵 업그레이드 트리 (드래그 투입) -->
+      <section id="viewTree" class="view-panel">
+        <div class="tree-canvas-area">
+          <div class="tree-legend">
+            <span>▲ 위쪽: <b>채굴·탐지·시간·연료 (13종)</b></span>
+            <span>● 중앙: <b>제트팩 해금</b></span>
+            <span>▼ 아래쪽: <b>전투·방어 (12종)</b></span>
+            <span class="legend-drag">✋ 빈 공간 드래그: 이동 · 오른쪽 식 드래그: 노드에 투입</span>
+          </div>
+
+          <div id="treeViewport" class="tree-viewport">
+            <div id="treeWorld" class="tree-world">
+              <svg id="treeLinesSvg" class="tree-lines-svg"></svg>
+              <div id="treeNodesLayer" class="tree-nodes-layer"></div>
+            </div>
+
+            <!-- 트리 탐색/줌 플로팅 도구 -->
+            <div class="tree-nav-controls">
+              <button type="button" class="tree-nav-btn" id="btnTreeZoomIn" title="확대">＋</button>
+              <span class="tree-zoom-label" id="treeZoomLabel">92%</span>
+              <button type="button" class="tree-nav-btn" id="btnTreeZoomOut" title="축소">－</button>
+              <button type="button" class="tree-nav-btn wide" id="btnTreeCenter" title="중앙 제트팩 노드로 이동">🎯 중앙</button>
+            </div>
+          </div>
+
+          <!-- 선택한 노드 상세 & 기지 수리 & 제작 이동 바 -->
+          <div id="nodeInspector" class="node-inspector">
+            <div class="inspector-info">
+              <div class="inspector-meta">
+                <span class="inspector-branch" id="inspBranch">중앙 핵심</span>
+                <span class="inspector-progress" id="inspProgress">해금 0/26</span>
+              </div>
+              <h3 id="inspTitle">제트팩 해금</h3>
+              <p id="inspDesc">기본 제트팩(연속 약 0.55초 비행)을 활성화하고 채굴장과 방어선을 엽니다.</p>
+            </div>
+            <div class="inspector-right">
+              <div class="inspector-req">
+                <span>필요 식:</span>
+                <strong class="req-formula" id="inspReq">2x</strong>
+                <span class="insp-status" id="inspStatus">미해금</span>
+              </div>
+              <button type="button" id="btnRepairBase" class="btn-repair-base" title="x + y 식을 드래그해 놓거나 클릭해 기지 HP +35 수리">🔧 기지 수리 (x + y)</button>
+              <button type="button" id="btnInspGoCraft" class="btn-insp-craft">⚗️ 식 제작 공간으로</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 오른쪽: 작게 내가 보유한 식 목록 (왼쪽 인접 노드로 드래그해 투입) -->
+        <aside class="formula-sidebar" aria-label="보유 식 목록">
+          <div class="sidebar-header">
+            <h4>보유 식 목록</h4>
+            <span id="formulaCountBadge">0/12</span>
+          </div>
+          <p class="sidebar-hint">식을 끌어 왼쪽의 <b>해금 가능한(인접) 노드</b>에 놓으세요!</p>
+          <div id="ownedFormulaList" class="owned-formula-list"></div>
+          <button type="button" id="btnGoCraftQuick" class="btn-go-craft">+ 식 만들러 가기</button>
+        </aside>
+      </section>
+
+      <!-- 3. 식 제작 공간 패널 (채굴 재료 + -1 상수 + 완성된 식 연쇄 드래그 + 분해) -->
+      <section id="viewCraft" class="view-panel">
+        <div class="craft-layout">
+          <div class="craft-materials-box">
+            <div class="box-title-row">
+              <h3>📦 보유 재료 (-1 포함) & 완성된 식</h3>
+              <span class="sub-note"><b>-1</b>을 곱셈 슬롯에 넣으면 부호가 반전되고(<b>-1 × x = -x</b>), 덧셈 슬롯에 넣으면 뺄셈이 됩니다!</span>
+            </div>
+
+            <div class="mat-section-label">채굴 재료 (문자 · 상수 · -1)</div>
+            <div id="materialGrid" class="material-grid"></div>
+
+            <div class="mat-section-label" style="margin-top:10px;">
+              완성된 식 (다시 슬롯으로 드래그 / 분해 가능)
+            </div>
+            <div id="craftOwnedFormulaGrid" class="crafted-reuse-grid"></div>
+          </div>
+
+          <div class="craft-zones-column">
+            <!-- 덧셈 영역 -->
+            <div class="op-zone-card add-zone" id="zoneAddCard">
+              <div class="zone-header">
+                <span class="zone-badge add-badge">➕ 덧셈 영역 (동류항 정리 · 음수 항 결합)</span>
+                <button type="button" class="btn-mini-clear" id="btnClearAdd">비우기</button>
+              </div>
+              <div class="zone-slots-row">
+                <div class="drop-slot" id="addSlotA" data-zone="add" data-slot="A">항 1 드롭</div>
+                <span class="op-symbol">+</span>
+                <div class="drop-slot" id="addSlotB" data-zone="add" data-slot="B">항 2 드롭</div>
+                <span class="op-symbol">=</span>
+                <div class="result-preview" id="addResultPreview">?</div>
+              </div>
+              <div class="zone-footer">
+                <span class="zone-feedback" id="addFeedback">재료나 완성된 식을 덧셈 영역에 드래그해 넣으세요.</span>
+                <button type="button" class="btn-zone-create" id="btnCreateAdd" disabled>✨ 덧셈 식 완성</button>
+              </div>
+            </div>
+
+            <!-- 곱셈 영역 -->
+            <div class="op-zone-card mul-zone" id="zoneMulCard">
+              <div class="zone-header">
+                <span class="zone-badge mul-badge">✖️ 곱셈 영역 (기호 생략 · 거듭제곱 · 분배법칙)</span>
+                <button type="button" class="btn-mini-clear" id="btnClearMul">비우기</button>
+              </div>
+              <div class="zone-slots-row">
+                <div class="drop-slot" id="mulSlotA" data-zone="mul" data-slot="A">항 1 드롭</div>
+                <span class="op-symbol">×</span>
+                <div class="drop-slot" id="mulSlotB" data-zone="mul" data-slot="B">항 2 드롭</div>
+                <span class="op-symbol">=</span>
+                <div class="result-preview" id="mulResultPreview">?</div>
+              </div>
+              <div class="zone-footer">
+                <span class="zone-feedback" id="mulFeedback">재료나 단항식을 곱셈 영역에 드래그해 넣으세요.</span>
+                <button type="button" class="btn-zone-create" id="btnCreateMul" disabled>✨ 곱셈 식 완성</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 지하 채굴 캔버스 씬 -->
+      <section id="viewMine" class="view-panel canvas-panel">
+        <canvas id="mineCanvas"></canvas>
+        <div class="mine-hud-overlay">
+          <div class="mine-stat">깊이: <strong id="hudMineDepth">0m</strong></div>
+          <div class="mine-stat">채굴력: <strong id="hudMineDmg">1.00</strong></div>
+          <div class="mine-stat">연료: <strong id="hudMineFuel">100%</strong></div>
+          <div class="mine-stat">탐지기: <strong id="hudMineDetector">미장착 (인접 1칸)</strong></div>
+          <div class="mine-stat">이번 획득: <span id="hudMineLoot">없음</span></div>
+          <button type="button" id="btnEarlyReturn" class="btn-return">⬆️ 기지 복귀 (방어 필요)</button>
+        </div>
+      </section>
+
+      <!-- 5. 지상 제트팩 기지 디펜스 전투 캔버스 씬 -->
+      <section id="viewCombat" class="view-panel canvas-panel">
+        <canvas id="combatCanvas"></canvas>
+        <div class="combat-hud-overlay">
+          <div class="mine-stat">무장: <strong id="hudWeaponList">레이저총</strong></div>
+          <div class="mine-stat">연료: <strong id="hudCombatFuel">100%</strong></div>
+          <div class="mine-stat">남은 적: <strong id="hudEnemiesLeft">0</strong></div>
+          <div class="mine-stat alert-stat hidden" id="hudOverheatBox">⚠️ 슈트 과열! 기지 지붕에서 냉각 중...</div>
+          <div class="mine-stat mutation-stat hidden" id="hudMutationTag">⚡ 변이</div>
+          <div class="mine-stat boss-stat hidden" id="hudBossTag">👑 보스전!</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- 미션 클리어(웨이브 6 보스 격파) 모달 — 실수 종료 방지를 위해 무한 모드 이어하기 단일 진행 -->
+    <div id="victoryModal" class="modal-backdrop hidden">
+      <div class="victory-card">
+        <div class="gameover-icon">🏆</div>
+        <h2>수식 군주 1차 격파!</h2>
+        <p class="gameover-sub">🤖 <b>[파이(π)]</b> 훌륭합니다! 하지만 알제브라-7 심층부에서 더 강한 기계 군단이 깨어나고 있습니다.<br/>전술 유물을 고르고 <b>무한 방어전</b>으로 최고 기록에 도전하세요!</p>
+        <div class="score-hero-box">
+          <span>현재 누적 점수 (자동 저장됨)</span>
+          <strong id="vicScore">0점</strong>
+          <small id="vicBestNote">최고 기록: 0점</small>
+        </div>
+        <div class="gameover-stats">
+          <div class="go-stat-box"><span>플레이 시간</span><strong id="vicTime">00:00</strong></div>
+          <div class="go-stat-box"><span>수식 도감</span><strong id="vicCodex">0종</strong></div>
+          <div class="go-stat-box"><span>해금 업그레이드</span><strong id="vicUnlocks">0 / 26</strong></div>
+          <div class="go-stat-box"><span>제작 / 채굴</span><strong id="vicCraftMine">0회 / 0개</strong></div>
+        </div>
+        <div class="victory-btn-row">
+          <button type="button" id="btnContinueInfinite" class="btn-infinite">🔥 전술 유물 고르고 무한 모드 계속하기!</button>
+        </div>
+      </div>
+    </div>
+
+        <!-- 보스 격파 보상: 유물 3택 1 모달 -->
+    <div id="relicModal" class="modal-backdrop hidden">
+      <div class="relic-modal-card">
+        <div class="relic-modal-head">
+          <span class="relic-crown">👑 보스 격파 특수 보상</span>
+          <h2>전술 유물 3택 1</h2>
+          <p id="relicModalSub">이번 판에 영구 적용될 특수 유물 1개를 선택하세요!</p>
+        </div>
+        <div id="relicChoiceGrid" class="relic-choice-grid"></div>
+      </div>
+    </div>
+
+    <!-- 게임 오버 모달 -->
+    <div id="gameOverModal" class="modal-backdrop hidden">
+      <div class="gameover-card">
+        <div class="gameover-icon">💥</div>
+        <h2>중앙 기지 파괴!</h2>
+        <p class="gameover-sub">🤖 <b>[파이(π)]</b> 알제브라-7 중앙 돔이 무너졌습니다... 전투 데이터를 바탕으로 다시 기지를 세우세요!</p>
+        <div class="score-hero-box danger-hero">
+          <span>최종 점수</span>
+          <strong id="goScore">0점</strong>
+          <small id="goBestNote">최고 기록: 0점</small>
+        </div>
+        <div class="gameover-stats">
+          <div class="go-stat-box"><span>도달 웨이브</span><strong id="goWave">웨이브 1</strong></div>
+          <div class="go-stat-box"><span>수식 도감</span><strong id="goCodex">0종</strong></div>
+          <div class="go-stat-box"><span>해금 업그레이드</span><strong id="goUnlocks">0 / 26</strong></div>
+          <div class="go-stat-box"><span>플레이 시간</span><strong id="goTime">00:00</strong></div>
+        </div>
+        <div class="gameover-btn-col">
+          <button type="button" id="btnRestartGame" class="btn-restart">🔄 바로 재도전 (튜토리얼 건너뛰기)</button>
+          <button type="button" id="btnRestartWithTutorial" class="btn-restart-tut">📖 스토리 · 튜토리얼부터 다시 시작</button>
+        </div>
+      </div>
+    </div>
+
+        <!-- 수식 도감 & 최고 점수 기록 모달 -->
+    <div id="codexModal" class="modal-backdrop hidden">
+      <div class="codex-modal-card">
+        <div class="codex-modal-header">
+          <div class="codex-tabs">
+            <button type="button" id="tabBtnCodex" class="codex-tab active">📖 수식 도감 & 마일스톤</button>
+            <button type="button" id="tabBtnRecords" class="codex-tab">🏆 점수 & 최고 기록</button>
+          </div>
+          <button type="button" id="btnCloseCodex" class="btn-close-modal">✕ 닫기</button>
+        </div>
+
+        <!-- 탭 1: 수식 도감 -->
+        <div id="codexTabPanel" class="codex-tab-body">
+          <div class="codex-top-meta">
+            <strong id="codexSummaryText">총 발견 0종 · 추천 도감 0/36 (0%)</strong>
+            <span class="codex-tip">💡 새 식을 처음 만들 때마다 보너스 점수와 도감 보상이 해금됩니다!</span>
+          </div>
+          <div id="codexMilestones" class="ms-row"></div>
+          <div id="codexCatalogWrap" class="codex-catalog-wrap"></div>
+        </div>
+
+        <!-- 탭 2: 점수 상세 & 최고 기록 TOP 5 -->
+        <div id="recordsTabPanel" class="codex-tab-body hidden">
+          <div class="rec-summary-grid">
+            <div class="rec-card highlight">
+              <span>역대 최고 점수</span>
+              <strong id="recBestScore">0점</strong>
+            </div>
+            <div class="rec-card">
+              <span>역대 최고 웨이브</span>
+              <strong id="recBestWave">웨이브 1</strong>
+            </div>
+            <div class="rec-card">
+              <span>역대 최다 도감</span>
+              <strong id="recBestCodex">0종</strong>
+            </div>
+          </div>
+
+          <div class="cur-score-box">
+            <div class="cur-score-title">
+              <span>이번 판 점수 상세</span>
+              <strong id="recCurTotal">0점</strong>
+            </div>
+            <div class="cur-score-breakdown">
+              <div><span>수식·업그레이드</span><b id="recCurMath">0점</b></div>
+              <div><span>채굴</span><b id="recCurMine">0점</b></div>
+              <div><span>전투 처치</span><b id="recCurCombat">0점</b></div>
+              <div><span>웨이브 보너스</span><b id="recCurBonus">0점</b></div>
+            </div>
+          </div>
+
+          <div class="top-runs-header">
+            <h4>🏆 최고 점수 기록 TOP 5 (이 기기 저장)</h4>
+            <button type="button" id="btnResetRecords" class="btn-reset-rec">🗑️ 기록 초기화</button>
+          </div>
+          <div id="topRunsList" class="top-runs-list"></div>
+        </div>
+      </div>
+    </div>
+
+        <!-- 관리자(검수/디버그) 모드 모달: Ctrl+Shift+D / 웨이브 배지 5회 터치 / ?admin=1 -->
+    <div id="adminModal" class="modal-backdrop hidden">
+      <div class="admin-modal-card">
+        <div class="codex-modal-header">
+          <div>
+            <strong style="color:#fde047; font-size:15px;">🛠️ 관리자 검수 모드</strong>
+            <div id="adminStatusLine" style="font-size:11px; color:#94a3b8; margin-top:2px;">상태 로딩 중...</div>
+          </div>
+          <button type="button" id="btnCloseAdmin" class="btn-close-modal">✕ 닫기</button>
+        </div>
+
+        <div class="admin-body">
+          <div class="admin-section">
+            <h4>웨이브 · 보스 점프</h4>
+            <div class="admin-btn-row">
+              <button type="button" class="admin-btn" id="admWave1">W1 시작</button>
+              <button type="button" class="admin-btn" id="admWave5">W5</button>
+              <button type="button" class="admin-btn warn" id="admWave6">W6 보스</button>
+              <button type="button" class="admin-btn" id="admWave10">무한 W10</button>
+              <button type="button" class="admin-btn warn" id="admWave11">무한 W11 보스</button>
+              <button type="button" class="admin-btn" id="admNextWave">다음 웨이브 +1</button>
+            </div>
+          </div>
+
+          <div class="admin-section">
+            <h4>재료 · 식 · 업그레이드 트리</h4>
+            <div class="admin-btn-row">
+              <button type="button" class="admin-btn ok" id="admMat10">모든 재료 각 +10</button>
+              <button type="button" class="admin-btn" id="admUnlockSelNode">선택 노드 해금</button>
+              <button type="button" class="admin-btn ok" id="admUnlockAllNodes">26노드 전체 해금</button>
+            </div>
+            <div class="admin-input-row">
+              <input type="text" id="admFormulaInput" class="admin-input" placeholder="식 입력 (예: 2x, x², -2x - 6)" value="2x" />
+              <button type="button" class="admin-btn ok" id="admQuickFormulaBtn">식 즉시 추가</button>
+            </div>
+          </div>
+
+          <div class="admin-section">
+            <h4>수식 도감 · 전술 유물</h4>
+            <div class="admin-btn-row">
+              <button type="button" class="admin-btn" id="admCodex10">도감 +10종</button>
+              <button type="button" class="admin-btn ok" id="admCodexAll">도감 36종 전체</button>
+              <button type="button" class="admin-btn warn" id="admOpenRelicModal">유물 3택 창 열기</button>
+            </div>
+            <div id="adminRelicList" class="admin-relic-list"></div>
+          </div>
+
+          <div class="admin-section">
+            <h4>전투 · 채굴 · 기록 제어</h4>
+            <div class="admin-btn-row">
+              <button type="button" class="admin-btn ok" id="admHealAll">기지·실드 회복</button>
+              <button type="button" class="admin-btn" id="admUnlockMine">채굴 잠금 해제</button>
+              <button type="button" class="admin-btn danger" id="admKillEnemies">전투 적 전멸</button>
+              <button type="button" class="admin-btn danger" id="admResetStorage">기록 초기화</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 스토리 & 튜토리얼 관제 무전 모달 (왼쪽 하단 초상화 + 클래식 게임 대화창) -->
+    <div id="storyModal" class="modal-backdrop story-modal-backdrop hidden">
+      <div id="storyCard" class="story-vn-shell">
+        <div class="story-portrait-col">
+          <div id="storyAvatar" class="story-portrait-frame"></div>
+          <span id="storySpeaker" class="story-nameplate">관제 AI 파이(π)</span>
+        </div>
+        <div class="story-dlg-col">
+          <div class="story-top-row">
+            <span id="storyTag" class="story-tag">🛰️ 교신 수신 · 행성 알제브라-7</span>
+            <span id="storyProgress" class="story-progress">1 / 3</span>
+          </div>
+          <h2 id="storyTitle" class="story-vn-title">행성 알제브라-7 전초기지 가동</h2>
+          <div id="storyBody" class="story-body"></div>
+          <div class="story-footer">
+            <span class="story-click-hint">대화창 터치 또는 Space/Enter</span>
+            <button type="button" id="btnStoryNext" class="btn-story-next">다음 ▶</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 실시간 튜토리얼 왼쪽 하단 캐릭터 초상화 게임 대화창 -->
+    <div id="tutorialDialogue" class="tut-dialogue-dock hidden" aria-live="polite">
+      <div id="tutPortraitWrap" class="tut-portrait-wrap">
+        <div id="tutPortrait" class="tut-portrait-frame"></div>
+        <div class="tut-eq-bars" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+      <div id="tutDlgBubble" class="tut-dlg-bubble">
+        <div class="tut-dlg-head">
+          <span class="tut-speaker-pill">관제 AI 파이(π)</span>
+          <span id="tutStepTag" class="tut-step-pill">훈련 1/6</span>
+          <button type="button" id="btnTutDlgToggle" class="btn-tut-toggle" title="대화창 접기">—</button>
+        </div>
+        <div id="tutDlgText" class="tut-dlg-text"></div>
+      </div>
+    </div>
+
+    <!-- 드래그 중인 재료/식 고스트 -->
+    <div id="dragGhost" class="drag-ghost hidden"></div>
+
+    <!-- 갤럭시 탭 S6 라이트 가로 화면 최적화 터치 컨트롤 -->
+    <div id="touchControls" class="touch-controls">
+      <div id="joystickZone" class="joystick-zone">
+        <div class="joystick-base">
+          <div id="joystickStick" class="joystick-stick"></div>
+        </div>
+        <span class="control-hint">이동 / 채굴 방향 (꾹 밀기)</span>
+      </div>
+
+      <div class="right-action-zone">
+        <button type="button" id="btnInteract" class="interact-btn hidden">✨ 구역 열기</button>
+        <button type="button" id="btnJetpack" class="jetpack-btn">🚀 점프 / 제트팩</button>
+        <span class="control-hint" id="rightControlHint">짧게: 점프 · 꾹: 비행 (착지 충전)</span>
+      </div>
+    </div>
+
+    <!-- 알림 토스트 -->
+    <div id="toastMsg" class="toast-msg hidden"></div>
+  </div>
+
+  <script src="js/math_engine.js"></script>
+  <script src="js/codex_score.js"></script>
+  <script src="js/infinite_relics.js"></script>
+  <script src="js/story_tutorial.js"></script>
+  <script src="js/upgrade_tree.js"></script>
+  <script src="js/craft_ui.js"></script>
+  <script src="js/base_phase.js"></script>
+  <script src="js/mine_phase.js"></script>
+  <script src="js/combat_phase.js"></script>
+  <script src="js/main.js"></script>
+  <script src="js/admin_mode.js"></script>
+</body>
+</html>
