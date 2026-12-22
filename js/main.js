@@ -762,12 +762,22 @@ window.GameMain = (function () {
     input.jetpackHeld = Boolean(keysDown["Space"] || keysDown["KeyW"] || keysDown["ArrowUp"]);
   }
 
+  function syncViewportHeight() {
+    const vh = (window.visualViewport && window.visualViewport.height)
+      ? Math.floor(window.visualViewport.height)
+      : window.innerHeight;
+    if (vh > 0) {
+      document.documentElement.style.setProperty("--app-h", `${vh}px`);
+    }
+  }
+
   function resizeCanvases() {
+    syncViewportHeight();
     ["baseCanvas", "mineCanvas", "combatCanvas"].forEach((id) => {
       const c = document.getElementById(id);
       if (c && c.parentElement) {
         c.width = c.parentElement.clientWidth || window.innerWidth;
-        c.height = c.parentElement.clientHeight || window.innerHeight - 90;
+        c.height = c.parentElement.clientHeight || Math.max(200, window.innerHeight - 80);
       }
     });
   }
@@ -811,8 +821,13 @@ window.GameMain = (function () {
   }
 
   function init() {
+    syncViewportHeight();
     resizeCanvases();
     window.addEventListener("resize", resizeCanvases);
+    window.addEventListener("orientationchange", () => setTimeout(resizeCanvases, 150));
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", resizeCanvases);
+    }
     window.UpgradeTree.initPanControls();
     window.CraftUI.init(() => gameState, () => window.CraftUI.render(gameState));
     window.CodexScore.initModal(() => gameState);
