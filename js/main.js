@@ -670,11 +670,18 @@ window.GameMain = (function () {
       );
     });
 
+    const touchControlsEl = document.getElementById("touchControls");
+    if (touchControlsEl) {
+      touchControlsEl.addEventListener("contextmenu", (e) => e.preventDefault());
+    }
+
     const btnJet = document.getElementById("btnJetpack");
     let jetpackPointerId = null;
     btnJet.addEventListener("pointerdown", (e) => {
       e.preventDefault();
+      e.stopPropagation();
       jetpackPointerId = e.pointerId;
+      try { btnJet.setPointerCapture(e.pointerId); } catch (_err) {}
       input.jetpackHeld = true;
       input.jetpackJustPressed = true;
     });
@@ -684,42 +691,61 @@ window.GameMain = (function () {
         input.jetpackHeld = false;
       }
     }
+    btnJet.addEventListener("pointerup", releaseJetpackPointer);
+    btnJet.addEventListener("pointercancel", releaseJetpackPointer);
+    btnJet.addEventListener("lostpointercapture", releaseJetpackPointer);
     window.addEventListener("pointerup", releaseJetpackPointer);
     window.addEventListener("pointercancel", releaseJetpackPointer);
 
     const zone = document.getElementById("joystickZone");
+    const joyBase = zone.querySelector(".joystick-base") || zone;
     const stick = document.getElementById("joystickStick");
     let activePointer = null;
     let origin = { x: 0, y: 0 };
 
-    zone.addEventListener("pointerdown", (e) => {
-      activePointer = e.pointerId;
-      const rect = zone.getBoundingClientRect();
-      origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
-    });
-
-    window.addEventListener("pointermove", (e) => {
-      if (e.pointerId !== activePointer) return;
-      const dx = e.clientX - origin.x;
-      const dy = e.clientY - origin.y;
+    function updateJoystickFromPoint(clientX, clientY) {
+      const dx = clientX - origin.x;
+      const dy = clientY - origin.y;
       const maxR = 36;
       const dist = Math.hypot(dx, dy);
       const clamped = dist > maxR ? maxR / dist : 1;
       const cx = dx * clamped;
       const cy = dy * clamped;
       stick.style.transform = `translate(${cx}px, ${cy}px)`;
-      input.jx = cx / maxR;
-      input.jy = cy / maxR;
+      input.jx = dist < 4 ? 0 : cx / maxR;
+      input.jy = dist < 4 ? 0 : cy / maxR;
+    }
+
+    zone.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (activePointer !== null && activePointer !== e.pointerId) return;
+      activePointer = e.pointerId;
+      try { zone.setPointerCapture(e.pointerId); } catch (_err) {}
+      const rect = joyBase.getBoundingClientRect();
+      origin = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+      updateJoystickFromPoint(e.clientX, e.clientY);
     });
 
+    function moveJoystickPointer(e) {
+      if (e.pointerId !== activePointer) return;
+      e.preventDefault();
+      updateJoystickFromPoint(e.clientX, e.clientY);
+    }
+    zone.addEventListener("pointermove", moveJoystickPointer);
+    window.addEventListener("pointermove", moveJoystickPointer, { passive: false });
+
     function releaseJoystickPointer(e) {
-      if (e.pointerId === activePointer) {
+      if (activePointer !== null && e.pointerId === activePointer) {
         activePointer = null;
         stick.style.transform = "translate(0px, 0px)";
         input.jx = 0;
         input.jy = 0;
       }
     }
+    zone.addEventListener("pointerup", releaseJoystickPointer);
+    zone.addEventListener("pointercancel", releaseJoystickPointer);
+    zone.addEventListener("lostpointercapture", releaseJoystickPointer);
     window.addEventListener("pointerup", releaseJoystickPointer);
     window.addEventListener("pointercancel", releaseJoystickPointer);
 

@@ -2786,3 +2786,26 @@ html, body {
     max-width: calc(100vw - 20px);
   }
 }
+
+
+/* ==========================================================================
+   v23: 태블릿(안드로이드 크롬 / iPad) 조이스틱 끊김(pointercancel) 완전 해결
+   - touch-action: none 및 롱프레스 메뉴 차단으로 드래그 유지 보장
+   ========================================================================== */
+canvas,
+#touchControls,
+.joystick-zone,
+.joystick-base,
+.joystick-stick,
+.right-action-zone,
+.interact-btn,
+.jetpack-btn {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.joystick-stick {
+  pointer-events: none;
+}
