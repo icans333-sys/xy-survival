@@ -78,6 +78,132 @@ window.GameMain = (function () {
 
   let gameState = createInitialState();
 
+  const SAVE_STORAGE_KEY = "formula_core_defense_v24_autosave";
+
+  function clearSavedProgress() {
+    try {
+      window.localStorage.removeItem(SAVE_STORAGE_KEY);
+    } catch (_err) {}
+  }
+
+  function saveProgress() {
+    if (!gameState) return;
+    if (gameState.phase === "GAMEOVER") return;
+    try {
+      const matsCopy = { ...gameState.materials };
+      const formulasCopy = (gameState.ownedFormulas || []).map((e) => ({
+        formula: e.formula,
+        ingredients: Array.isArray(e.ingredients) ? [...e.ingredients] : [],
+      }));
+
+      // 제작 화면 슬롯에 올려둔 재료/식이 새로고침 시 증발하지 않도록 스냅샷에 합산 저장
+      if (gameState.phase === "CRAFT" && window.CraftUI && window.CraftUI.getSlotItemsSnapshot) {
+        const slotItems = window.CraftUI.getSlotItemsSnapshot();
+        slotItems.forEach((it) => {
+          if (it.kind === "mat") {
+            matsCopy[it.value] = (matsCopy[it.value] || 0) + 1;
+          } else if (it.kind === "formula") {
+            formulasCopy.push({
+              formula: it.value,
+              ingredients: Array.isArray(it.ingredients) ? [...it.ingredients] : [],
+            });
+          }
+        });
+      }
+
+      const safePhase = (gameState.phase === "CRAFT" || gameState.phase === "TREE") ? gameState.phase : "BASE";
+      const payload = {
+        version: 24,
+        savedAt: Date.now(),
+        resumePhase: safePhase,
+        unlockedNodeIds: window.UpgradeTree ? window.UpgradeTree.NODES.filter((n) => n.unlocked).map((n) => n.id) : [],
+        state: {
+          runId: gameState.runId,
+          wave: gameState.wave,
+          bossWaveTarget: gameState.bossWaveTarget,
+          infiniteMode: gameState.infiniteMode,
+          elapsedPlaySec: gameState.elapsedPlaySec,
+          tutorialDone: gameState.tutorialDone,
+          tutorialStep: gameState.tutorialStep,
+          tutorialMineDug: gameState.tutorialMineDug,
+          tutorialUsedJetpack: gameState.tutorialUsedJetpack,
+          boss6IntroShown: gameState.boss6IntroShown,
+          mineLocked: gameState.mineLocked,
+          coreHp: gameState.coreHp,
+          maxCoreHp: gameState.maxCoreHp,
+          suitShield: gameState.suitShield,
+          maxSuitShield: gameState.maxSuitShield,
+          totalCrafted: gameState.totalCrafted,
+          totalBlocksMined: gameState.totalBlocksMined,
+          score: gameState.score,
+          scoreBreakdown: { ...gameState.scoreBreakdown },
+          discoveredFormulas: (gameState.discoveredFormulas || []).map((d) => ({ ...d })),
+          discoveredNormSet: { ...gameState.discoveredNormSet },
+          codexMilestones: { ...gameState.codexMilestones },
+          relics: [...(gameState.relics || [])],
+          relicLevels: { ...(gameState.relicLevels || {}) },
+          currentMutationId: gameState.currentMutationId,
+          lastMutationId: gameState.lastMutationId,
+          materials: matsCopy,
+          ownedFormulas: formulasCopy,
+          stats: { ...gameState.stats },
+        },
+      };
+      window.localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(payload));
+    } catch (_err) {
+      // 사생활 보호 모드 등 저장소 제한 환경에서도 정상 작동
+    }
+  }
+
+  function loadSavedProgress() {
+    try {
+      const raw = window.localStorage.getItem(SAVE_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.state || typeof parsed.state !== "object") return null;
+
+      const base = createInitialState();
+      const s = parsed.state;
+      gameState = {
+        ...base,
+        ...s,
+        phase: "BASE",
+        scoreBreakdown: { ...base.scoreBreakdown, ...(s.scoreBreakdown || {}) },
+        materials: { ...base.materials, ...(s.materials || {}) },
+        stats: { ...base.stats, ...(s.stats || {}) },
+        discoveredNormSet: { ...(s.discoveredNormSet || {}) },
+        codexMilestones: { ...(s.codexMilestones || {}) },
+        relicLevels: { ...(s.relicLevels || {}) },
+        discoveredFormulas: Array.isArray(s.discoveredFormulas) ? s.discoveredFormulas : [],
+        ownedFormulas: Array.isArray(s.ownedFormulas) ? s.ownedFormulas : [],
+        relics: Array.isArray(s.relics) ? s.relics : Object.keys(s.relicLevels || {}),
+      };
+
+      if (gameState.tutorialStep === "TUTORIAL_COMPLETE") {
+        gameState.tutorialStep = "DONE";
+        gameState.tutorialDone = true;
+      }
+
+      if (window.UpgradeTree && window.UpgradeTree.setUnlockedIds) {
+        window.UpgradeTree.setUnlockedIds(parsed.unlockedNodeIds || []);
+      }
+
+      let resumePhase = parsed.resumePhase === "CRAFT" || parsed.resumePhase === "TREE" ? parsed.resumePhase : "BASE";
+      if (
+        gameState.tutorialStep === "CRAFT_ADD_2X" ||
+        gameState.tutorialStep === "CRAFT_MUL_2X" ||
+        gameState.tutorialStep === "SALVAGE_2X"
+      ) {
+        resumePhase = "CRAFT";
+      }
+      return { resumePhase };
+    } catch (_err) {
+      return null;
+    }
+  }
+
+
+
   const input = {
     jx: 0,
     jy: 0,
@@ -244,6 +370,9 @@ window.GameMain = (function () {
     if (window.StoryTutorial) {
       window.StoryTutorial.onPhaseEntered(gameState, newPhase);
     }
+    if (isBase || isTree || isCraft) {
+      saveProgress();
+    }
   }
 
   function triggerBaseStation(stationId) {
@@ -373,6 +502,7 @@ window.GameMain = (function () {
 
     syncCycleBadge();
     window.CraftUI.renderSidebarList(gameState);
+    saveProgress();
   }
 
   function tryRepairBaseWithFormula(idx) {
@@ -392,6 +522,7 @@ window.GameMain = (function () {
     window.CraftUI.renderSidebarList(gameState);
     window.CodexScore.addScore(gameState, "math", 150);
     updateBanner();
+    saveProgress();
     showToast("🔧 [x + y] 식을 투입해 중앙 기지 HP +35 수리! (+150점)");
   }
 
@@ -413,6 +544,7 @@ window.GameMain = (function () {
     window.CraftUI.renderSidebarList(gameState);
     window.CodexScore.addScore(gameState, "math", 150);
     updateBanner();
+    saveProgress();
     showToast("🔧 [x + y] 식을 투입해 중앙 기지 HP +35 수리! (+150점)");
   }
 
@@ -429,6 +561,7 @@ window.GameMain = (function () {
     const summary = keys.length ? keys.map((k) => `${k === "-1" ? "(-1)" : k}×${loot[k]}`).join(", ") : "없음";
     showToast(`⛏️ 채굴 종료! (획득: ${summary}) — ${isBossWave(gameState.wave) ? `👑 웨이브 ${gameState.wave} 보스전` : `방어선 웨이브 ${gameState.wave}`}을 막아야 재채굴할 수 있습니다!`);
     setPhase("BASE");
+    saveProgress();
     if (window.StoryTutorial) {
       window.StoryTutorial.onMiningFinished(gameState);
     }
@@ -505,6 +638,7 @@ window.GameMain = (function () {
         syncCycleBadge();
         updateInfiniteBanner(mut);
         setPhase("BASE");
+        saveProgress();
       });
       return;
     }
@@ -517,6 +651,7 @@ window.GameMain = (function () {
     updateBanner();
     showToast(`🏆 웨이브 ${clearedWave} 방어 성공! (+${clearPts}점 · 보상: ${bonusTxt})`);
     setPhase("BASE");
+    saveProgress();
   }
 
   function updateBanner() {
@@ -578,6 +713,7 @@ window.GameMain = (function () {
       syncCycleBadge();
       updateInfiniteBanner(mut);
       setPhase("BASE");
+      saveProgress();
       showToast(
         mut
           ? `🔥 무한 모드 W${gameState.wave} 시작! 이번 변이: ${mut.icon} ${mut.name}`
@@ -587,6 +723,7 @@ window.GameMain = (function () {
   }
 
   function handleGameOver() {
+    clearSavedProgress();
     resetInputs();
     window.CodexScore.recordRunResult(gameState, gameState.infiniteMode);
     const rec = window.CodexScore.getRecords();
@@ -605,6 +742,7 @@ window.GameMain = (function () {
   }
 
   function restartEntireGame(skipTutorial) {
+    clearSavedProgress();
     gameState = createInitialState();
     if (skipTutorial) {
       gameState.tutorialStep = "DONE";
@@ -628,6 +766,7 @@ window.GameMain = (function () {
     if (skipTutorial) {
       if (window.StoryTutorial) window.StoryTutorial.forceComplete(gameState);
       updateBanner();
+      saveProgress();
       showToast("🚀 바로 재도전! 2x로 제트팩을 해금하고 기지를 지켜내세요!");
     } else if (window.StoryTutorial) {
       window.StoryTutorial.startOpeningStory(gameState);
@@ -860,17 +999,38 @@ window.GameMain = (function () {
     if (window.StoryTutorial) window.StoryTutorial.init(() => gameState);
     if (window.AdminMode && window.AdminMode.init) window.AdminMode.init();
     setupControls();
-    syncCoreHp();
-    syncSuitShield();
-    syncWaveBadge();
-    syncCycleBadge();
-    window.CodexScore.syncScoreHud(gameState);
-    setPhase("BASE");
+    const restored = loadSavedProgress();
+    syncAllHud();
     const bc = document.getElementById("baseCanvas");
     window.BasePhase.reset(bc.width, bc.height);
-    if (window.StoryTutorial) {
-      window.StoryTutorial.startOpeningStory(gameState);
+
+    if (restored && gameState.tutorialStep !== "STORY_INTRO") {
+      if (gameState.tutorialStep === "DONE" && window.StoryTutorial) {
+        window.StoryTutorial.forceComplete(gameState);
+      }
+      setPhase(restored.resumePhase);
+      updateBanner();
+      if (window.StoryTutorial) window.StoryTutorial.updateUI(gameState);
+      const wTxt = gameState.infiniteMode ? `무한 W${gameState.wave}` : `웨이브 ${gameState.wave}`;
+      showToast(`💾 이전 진행 상황을 이어서 시작합니다! (${wTxt})`);
+    } else {
+      setPhase("BASE");
+      if (window.StoryTutorial) {
+        window.StoryTutorial.startOpeningStory(gameState);
+      }
     }
+
+    const saveOnLeave = () => {
+      if (gameState.phase === "BASE" || gameState.phase === "CRAFT" || gameState.phase === "TREE") {
+        saveProgress();
+      }
+    };
+    window.addEventListener("pagehide", saveOnLeave);
+    window.addEventListener("beforeunload", saveOnLeave);
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") saveOnLeave();
+    });
+
     requestAnimationFrame(loop);
   }
 
@@ -992,5 +1152,5 @@ window.GameMain = (function () {
     }
   }
 
-  return { showToast, syncCoreHp, syncSuitShield, syncAllHud, updateBanner, setPhase, onNodeUnlocked, onCodexMilestone, refreshSidebar, tryRepairBaseWithFormula, isBossWave, drawPlayerSprite, getState: () => gameState };
+  return { showToast, syncCoreHp, syncSuitShield, syncAllHud, updateBanner, setPhase, onNodeUnlocked, onCodexMilestone, refreshSidebar, tryRepairBaseWithFormula, isBossWave, drawPlayerSprite, saveProgress, clearSavedProgress, restartEntireGame, getState: () => gameState };
 })();

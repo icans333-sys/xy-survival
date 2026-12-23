@@ -269,6 +269,9 @@ window.CraftUI = (function () {
     if (window.StoryTutorial) {
       window.StoryTutorial.onFormulaSalvaged(gameState);
     }
+    if (window.GameMain && window.GameMain.saveProgress) {
+      window.GameMain.saveProgress();
+    }
   }
 
   function finalizeFormula(zoneName, gameState, onStateChanged) {
@@ -313,6 +316,9 @@ window.CraftUI = (function () {
     onStateChanged();
     if (window.StoryTutorial) {
       window.StoryTutorial.onFormulaCrafted(gameState, zoneName, created);
+    }
+    if (window.GameMain && window.GameMain.saveProgress) {
+      window.GameMain.saveProgress();
     }
   }
 
@@ -483,5 +489,14 @@ window.CraftUI = (function () {
     });
   }
 
-  return { init, render, renderSidebarList, returnAllSlotItems, resetZonesWithoutReturn, isDragging };
+  function getSlotItemsSnapshot() {
+    const items = [];
+    ["add", "mul"].forEach((z) => {
+      if (zones[z].slotA) items.push(zones[z].slotA);
+      if (zones[z].slotB) items.push(zones[z].slotB);
+    });
+    return items;
+  }
+
+  return { init, render, renderSidebarList, returnAllSlotItems, resetZonesWithoutReturn, getSlotItemsSnapshot, isDragging };
 })();

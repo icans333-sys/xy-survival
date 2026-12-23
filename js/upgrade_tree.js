@@ -619,10 +619,21 @@ window.UpgradeTree = (function () {
     applyTransform();
   }
 
+  function setUnlockedIds(ids) {
+    const idSet = new Set(Array.isArray(ids) ? ids : []);
+    NODES.forEach((n) => {
+      n.unlocked = idSet.has(n.id);
+    });
+    selectedId = "jetpack_unlock";
+    initializedView = false;
+    render();
+  }
+
   return {
     NODES,
     getNode,
     getUnlockedCount,
+    setUnlockedIds,
     resetAll,
     isAvailable,
     getSelectedNode,

@@ -10,6 +10,21 @@ window.BasePhase = (function () {
     { id: "mine", title: "채굴장으로 이동", sub: "지하 갱도 하강", xRatio: 0.19, yType: "hatch", color: "#d97706" },
   ];
 
+    // v27 테란 커맨드센터풍 도트 기지 배경 이미지 로더 (실패 시 기존 도형 폴백)
+  const baseBg = { img: null, ready: false };
+  (function loadBaseBg() {
+    if (typeof Image === "undefined") return;
+    const img = new Image();
+    img.onload = () => {
+      baseBg.img = img;
+      baseBg.ready = true;
+    };
+    img.onerror = () => {
+      baseBg.ready = false;
+    };
+    img.src = "./assets/base_bg.png?v=28";
+  })();
+
   let nearStation = null;
 
   function reset(W, H) {
@@ -157,8 +172,34 @@ window.BasePhase = (function () {
     ctx.fillStyle = "#080c14";
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = "#111827";
-    ctx.fillRect(baseLeft, baseTop, baseRight - baseLeft, floorY - baseTop);
+    if (baseBg.ready && baseBg.img) {
+      // 이미지 비율을 유지하면서 기지 프레임 영역(전체 내부)에 꽉 차게 렌더링
+      const frameW = baseRight - baseLeft;
+      const frameH = floorY - baseTop;
+      const imgRatio = baseBg.img.width / baseBg.img.height;
+      const frameRatio = frameW / frameH;
+      let sx = 0, sy = 0, sw = baseBg.img.width, sh = baseBg.img.height;
+      if (imgRatio > frameRatio) {
+        sw = baseBg.img.height * frameRatio;
+        sx = (baseBg.img.width - sw) / 2;
+      } else {
+        sh = baseBg.img.width / frameRatio;
+        sy = (baseBg.img.height - sh) / 2;
+      }
+      ctx.save();
+      ctx.drawImage(baseBg.img, sx, sy, sw, sh, baseLeft, baseTop, frameW, frameH);
+      // 텍스트·캐릭터 가독성을 위한 은은한 하단 비네팅
+      const grad = ctx.createLinearGradient(0, baseTop, 0, floorY);
+      grad.addColorStop(0, "rgba(8, 12, 20, 0.22)");
+      grad.addColorStop(0.75, "rgba(8, 12, 20, 0.08)");
+      grad.addColorStop(1, "rgba(8, 12, 20, 0.35)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(baseLeft, baseTop, frameW, frameH);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = "#111827";
+      ctx.fillRect(baseLeft, baseTop, baseRight - baseLeft, floorY - baseTop);
+    }
     ctx.strokeStyle = "#475569";
     ctx.lineWidth = 4;
     ctx.strokeRect(baseLeft, baseTop, baseRight - baseLeft, floorY - baseTop);
@@ -302,7 +343,7 @@ window.BasePhase = (function () {
 
   function drawStationBox(ctx, cx, cy, w, h, title, sub, accent, active, alertMode) {
     ctx.save();
-    ctx.fillStyle = alertMode ? "rgba(69, 10, 10, 0.9)" : active ? "rgba(30, 41, 59, 0.96)" : "rgba(15, 23, 42, 0.88)";
+    ctx.fillStyle = alertMode ? "rgba(69, 10, 10, 0.78)" : active ? "rgba(15, 23, 42, 0.86)" : "rgba(15, 23, 42, 0.68)";
     ctx.strokeStyle = alertMode ? "#ef4444" : active ? "#fbbf24" : accent;
     ctx.lineWidth = active || alertMode ? 3.5 : 2;
     ctx.beginPath();

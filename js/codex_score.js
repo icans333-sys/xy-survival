@@ -425,11 +425,22 @@ window.CodexScore = (function () {
     }
     if (btnResetRec) {
       btnResetRec.addEventListener("click", () => {
-        if (window.confirm("이 기기에 저장된 최고 점수 기록을 모두 초기화할까요?")) {
+        if (window.confirm("이 기기에 저장된 최고 점수 기록(TOP 5)을 모두 초기화할까요?")) {
           resetRecords();
           syncScoreHud(getGameState());
           renderModal(getGameState());
           window.GameMain.showToast("🗑️ 저장된 최고 점수 기록을 초기화했습니다.");
+        }
+      });
+    }
+    const btnResetRun = document.getElementById("btnResetRun");
+    if (btnResetRun) {
+      btnResetRun.addEventListener("click", () => {
+        if (window.confirm("현재 자동 저장된 진행 상황을 지우고 처음(웨이브 1)부터 다시 시작할까요?")) {
+          modal.classList.add("hidden");
+          if (window.GameMain && window.GameMain.restartEntireGame) {
+            window.GameMain.restartEntireGame(false);
+          }
         }
       });
     }

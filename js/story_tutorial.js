@@ -255,6 +255,7 @@ window.StoryTutorial = (function () {
         if (window.GameMain && window.GameMain.updateBanner) {
           window.GameMain.updateBanner();
         }
+        if (window.GameMain && window.GameMain.saveProgress) window.GameMain.saveProgress();
         window.GameMain.showToast("🎉 튜토리얼 완료! 업그레이드하거나 방어선에 출격해 보세요!");
       }
     );
@@ -612,7 +613,7 @@ window.StoryTutorial = (function () {
     if (stepEl) stepEl.textContent = data.stepTag;
     if (textEl) textEl.innerHTML = data.text;
     if (toggleBtn) {
-      toggleBtn.textContent = dialogueMinimized ? "💬" : "—";
+      toggleBtn.textContent = dialogueMinimized ? "열기 ▲" : "접기 ▼";
       toggleBtn.title = dialogueMinimized ? "안내 대화창 펼치기" : "대화창 접기";
     }
 
@@ -674,6 +675,7 @@ window.StoryTutorial = (function () {
         gs.tutorialStep = "OPEN_CRAFT";
         closeRadioModal(gs);
         updateUI(gs);
+        if (window.GameMain && window.GameMain.saveProgress) window.GameMain.saveProgress();
       }
     } else {
       closeRadioModal(gs);
@@ -713,10 +715,8 @@ window.StoryTutorial = (function () {
     const portraitBox = document.getElementById("tutPortraitWrap");
     if (portraitBox) {
       portraitBox.addEventListener("click", () => {
-        if (dialogueMinimized) {
-          dialogueMinimized = false;
-          renderLiveDialogue(getGameState());
-        }
+        dialogueMinimized = !dialogueMinimized;
+        renderLiveDialogue(getGameState());
       });
     }
   }

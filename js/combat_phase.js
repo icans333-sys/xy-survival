@@ -8,6 +8,68 @@
 // - 유물 6종(★1~★5) 중 [🤖 호위 미니 드론] 추가: 병사를 따라다니며 자동 보조 사격 (★5 편대 2기)
 // - 광선검/검기 투사체 반사 제외 원칙 유지
 window.CombatPhase = (function () {
+  // v28 우주(지구·달) + 화성 바닥 배경 로더 (combat_bg.png 있으면 사용, 없으면 우주·화성 기본 배경 폴백)
+  const combatBg = { img: null, ready: false };
+  (function loadCombatBg() {
+    if (typeof Image === "undefined") return;
+    const img = new Image();
+    img.onload = () => {
+      combatBg.img = img;
+      combatBg.ready = true;
+    };
+    img.onerror = () => {
+      combatBg.ready = false;
+    };
+    img.src = "./assets/combat_bg.png?v=28";
+  })();
+
+
+  // v26 저그풍 도트 픽셀 스프라이트 로더 (경량 PNG 6종, 실패 시 기존 도형 폴백)
+  const enemySprites = {
+    rusher: { img: null, ready: false, src: "./assets/zerg_rusher.png?v=28" },
+    shield_rusher: { img: null, ready: false, src: "./assets/zerg_shield.png?v=28" },
+    shooter: { img: null, ready: false, src: "./assets/zerg_shooter.png?v=28" },
+    hunter: { img: null, ready: false, src: "./assets/zerg_hunter.png?v=28" },
+    boss: { img: null, ready: false, src: "./assets/zerg_boss.png?v=28" },
+    boss_sat: { img: null, ready: false, src: "./assets/zerg_sat.png?v=28" },
+  };
+  (function loadEnemySprites() {
+    if (typeof Image === "undefined") return;
+    Object.keys(enemySprites).forEach((k) => {
+      const entry = enemySprites[k];
+      const img = new Image();
+      img.onload = () => {
+        entry.img = img;
+        entry.ready = true;
+      };
+      img.onerror = () => {
+        entry.ready = false;
+      };
+      img.src = entry.src;
+    });
+  })();
+
+  function drawEnemyPixelSprite(ctx, kind, x, y, drawW, drawH, flipX, scaleY, hitFlash, dimMode) {
+    const sp = enemySprites[kind];
+    if (!sp || !sp.ready || !sp.img) return false;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(flipX < 0 ? -1 : 1, scaleY || 1);
+    ctx.imageSmoothingEnabled = false;
+    if (dimMode) {
+      ctx.globalAlpha = 0.62;
+    }
+    ctx.drawImage(sp.img, -drawW / 2, -drawH / 2, drawW, drawH);
+    if (hitFlash > 0) {
+      ctx.globalCompositeOperation = "source-atop";
+      ctx.fillStyle = "rgba(254, 240, 138, 0.72)";
+      ctx.fillRect(-drawW / 2, -drawH / 2, drawW, drawH);
+    }
+    ctx.restore();
+    return true;
+  }
+
+
   let enemies = [];
   let lasers = [];
   let enemyShots = [];
@@ -1566,12 +1628,33 @@ window.CombatPhase = (function () {
     ctx.save();
     ctx.translate(sx, sy);
 
-    ctx.fillStyle = bossWaveActive ? "#12091d" : "#090d16";
-    ctx.fillRect(-12, -12, W + 24, H + 24);
+    if (combatBg.ready && combatBg.img) {
+      // 비율을 유지하며 전투 캔버스 전체에 꽉 차게 렌더링 (화성 바닥이 floorY에 자연스럽게 맞도록)
+      const imgRatio = combatBg.img.width / combatBg.img.height;
+      const viewRatio = W / H;
+      let sx = 0, sy = 0, sw = combatBg.img.width, sh = combatBg.img.height;
+      if (imgRatio > viewRatio) {
+        sw = combatBg.img.height * viewRatio;
+        sx = (combatBg.img.width - sw) / 2;
+      } else {
+        sh = combatBg.img.width / viewRatio;
+        sy = (combatBg.img.height - sh) / 2;
+      }
+      ctx.drawImage(combatBg.img, sx, sy, sw, sh, 0, 0, W, H);
+      if (bossWaveActive) {
+        ctx.fillStyle = "rgba(88, 28, 135, 0.22)";
+        ctx.fillRect(0, 0, W, floorY);
+      }
+    } else {
+      ctx.fillStyle = bossWaveActive ? "#12091d" : "#090d16";
+      ctx.fillRect(-12, -12, W + 24, H + 24);
 
-    // 지상 바닥
-    ctx.fillStyle = "#1e293b";
-    ctx.fillRect(0, floorY, W, H - floorY);
+      // 화성 느낌 기본 바닥 (combat_bg.png 미삽입 시 폴백)
+      ctx.fillStyle = "#7c2d12";
+      ctx.fillRect(0, floorY, W, H - floorY);
+      ctx.fillStyle = "#c2410c";
+      ctx.fillRect(0, floorY, W, 6);
+    }
 
     // 보스 진자 레이저 스위퍼 렌더링 (예고선 & 활성 빔)
     const activeBoss = enemies.find((e) => e.kind === "boss");
@@ -1863,20 +1946,31 @@ window.CombatPhase = (function () {
           ctx.stroke();
         }
 
-        // 본체
-        ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : e.aiState === "groggy" ? "#854d0e" : (e.phase === 2 ? "#9f1239" : "#6b21a8");
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = e.aiState === "groggy" ? "#fde047" : (e.phase === 2 ? "#fda4af" : "#e9d5ff");
-        ctx.lineWidth = 3;
-        ctx.stroke();
+        // 본체 (저그 오버로드/레비아탄 도트 스프라이트 + 폴백)
+        const bossPulse = 1 + Math.sin(performance.now() * 0.006) * 0.04;
+        const bossSize = e.r * 2.55;
+        if (e.phase === 2 && e.aiState !== "groggy") {
+          ctx.save();
+          ctx.fillStyle = "rgba(244, 63, 94, 0.22)";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r + 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (!drawEnemyPixelSprite(ctx, "boss", e.x, e.y + 4, bossSize, bossSize, 1, bossPulse, e.hitFlash, e.aiState === "groggy")) {
+          ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : e.aiState === "groggy" ? "#854d0e" : (e.phase === 2 ? "#9f1239" : "#6b21a8");
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = e.aiState === "groggy" ? "#fde047" : (e.phase === 2 ? "#fda4af" : "#e9d5ff");
+          ctx.lineWidth = 3;
+          ctx.stroke();
 
-        // 보스 코어 눈
-        ctx.fillStyle = e.aiState === "groggy" ? "#fef08a" : (e.phase === 2 ? "#fde047" : "#38bdf8");
-        ctx.beginPath();
-        ctx.arc(e.x + (player.x > e.x ? 7 : -7), e.y, 12, 0, Math.PI * 2);
-        ctx.fill();
+          ctx.fillStyle = e.aiState === "groggy" ? "#fef08a" : (e.phase === 2 ? "#fde047" : "#38bdf8");
+          ctx.beginPath();
+          ctx.arc(e.x + (player.x > e.x ? 7 : -7), e.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         if (e.aiState === "groggy") {
           ctx.fillStyle = "#fde047";
@@ -1887,21 +1981,24 @@ window.CombatPhase = (function () {
         return;
       }
 
-      // 보스 궤도 위성 (boss_sat)
+      // 보스 궤도 위성 (boss_sat — 저그 생체 고치 도트 스프라이트)
       if (e.kind === "boss_sat") {
-        ctx.save();
-        ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : "#0284c7";
-        ctx.strokeStyle = "#67e8f9";
-        ctx.lineWidth = 2.5;
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#fef08a";
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, 5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.restore();
+        const satPulse = 1 + Math.sin(performance.now() * 0.008 + e.orbitAngle) * 0.07;
+        if (!drawEnemyPixelSprite(ctx, "boss_sat", e.x, e.y, e.r * 2.6, e.r * 2.6, 1, satPulse, e.hitFlash, false)) {
+          ctx.save();
+          ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : "#0284c7";
+          ctx.strokeStyle = "#67e8f9";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
 
         const bw = 30;
         const ratio = Math.max(0, e.hp / e.maxHp);
@@ -1912,30 +2009,47 @@ window.CombatPhase = (function () {
         return;
       }
 
-      // Rusher / Shield Rusher
+      // Rusher (저글링) / Shield Rusher (중장갑 방패 저그)
+      const nowMs = performance.now();
       if (e.kind === "rusher" || e.kind === "shield_rusher") {
         const isTele = e.aiState === "telegraph";
         const isStun = e.aiState === "stunned";
-        ctx.fillStyle = e.hitFlash > 0
-          ? "#fef08a"
-          : isTele
-          ? "#ef4444"
-          : isStun
-          ? "#64748b"
-          : e.kind === "shield_rusher"
-          ? "#9a3412"
-          : "#fb923c";
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-        ctx.fill();
+        const isCharge = e.aiState === "charge";
+        const bobY = (isStun || isTele) ? 0 : -Math.abs(Math.sin(nowMs * (isCharge ? 0.028 : 0.014) + e.x * 0.05)) * (isCharge ? 5 : 3);
+        const drawSz = e.kind === "shield_rusher" ? e.r * 2.9 : e.r * 2.85;
+
+        if (isTele) {
+          ctx.save();
+          ctx.fillStyle = "rgba(239, 68, 68, 0.32)";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        const drawn = drawEnemyPixelSprite(ctx, e.kind, e.x, e.y + bobY - 2, drawSz, drawSz, e.dir, 1, e.hitFlash, isStun);
+        if (!drawn) {
+          ctx.fillStyle = e.hitFlash > 0
+            ? "#fef08a"
+            : isTele
+            ? "#ef4444"
+            : isStun
+            ? "#64748b"
+            : e.kind === "shield_rusher"
+            ? "#9a3412"
+            : "#fb923c";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
 
         if (e.kind === "shield_rusher") {
-          ctx.strokeStyle = "#67e8f9";
-          ctx.lineWidth = 5;
+          ctx.strokeStyle = "rgba(103, 232, 249, 0.9)";
+          ctx.lineWidth = 4;
           ctx.beginPath();
-          const startA = e.dir > 0 ? -Math.PI * 0.42 : Math.PI * 0.58;
-          const endA = e.dir > 0 ? Math.PI * 0.42 : Math.PI * 1.42;
-          ctx.arc(e.x + e.dir * 3, e.y, e.r + 5, startA, endA);
+          const startA = e.dir > 0 ? -Math.PI * 0.40 : Math.PI * 0.60;
+          const endA = e.dir > 0 ? Math.PI * 0.40 : Math.PI * 1.40;
+          ctx.arc(e.x + e.dir * 5, e.y + bobY, e.r + 5, startA, endA);
           ctx.stroke();
         }
         if (isTele) {
@@ -1945,28 +2059,49 @@ window.CombatPhase = (function () {
           ctx.fillText("!", e.x, e.y - e.r - 14);
         }
       } else if (e.kind === "shooter") {
-        ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : "#f43f5e";
-        ctx.beginPath();
-        ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
-        ctx.fill();
+        // 공중 포격 충 (히드라/산성 포드 도트 스프라이트)
+        const hoverY = Math.sin(nowMs * 0.0055 + e.x * 0.04) * 3.5;
+        const faceDir = player.x >= e.x ? 1 : -1;
+        const drawSz = e.r * 3.0;
+        if (!drawEnemyPixelSprite(ctx, "shooter", e.x, e.y + hoverY, drawSz, drawSz, faceDir, 1, e.hitFlash, false)) {
+          ctx.fillStyle = e.hitFlash > 0 ? "#fef08a" : "#f43f5e";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else if (e.kind === "hunter") {
-        ctx.save();
-        ctx.translate(e.x, e.y);
-        ctx.fillStyle = e.hitFlash > 0
-          ? "#fef08a"
-          : e.aiState === "telegraph"
-          ? "#ef4444"
-          : e.aiState === "recover" || e.aiState === "stunned"
-          ? "#a8a29e"
-          : "#c084fc";
-        ctx.beginPath();
-        ctx.moveTo(0, -e.r - 2);
-        ctx.lineTo(e.r + 3, 0);
-        ctx.lineTo(0, e.r + 2);
-        ctx.lineTo(-e.r - 3, 0);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
+        // 추격 요격기 (뮤탈리스크 도트 스프라이트)
+        const isDim = e.aiState === "recover" || e.aiState === "stunned";
+        const flapY = 1 + Math.sin(nowMs * 0.022 + e.x * 0.05) * 0.10;
+        const faceDir = e.aiState === "lunge" ? (e.lungeVx >= 0 ? 1 : -1) : (player.x >= e.x ? 1 : -1);
+        const drawSz = e.r * 3.1;
+        if (e.aiState === "telegraph") {
+          ctx.save();
+          ctx.fillStyle = "rgba(239, 68, 68, 0.30)";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, e.r + 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (!drawEnemyPixelSprite(ctx, "hunter", e.x, e.y, drawSz, drawSz, faceDir, flapY, e.hitFlash, isDim)) {
+          ctx.save();
+          ctx.translate(e.x, e.y);
+          ctx.fillStyle = e.hitFlash > 0
+            ? "#fef08a"
+            : e.aiState === "telegraph"
+            ? "#ef4444"
+            : isDim
+            ? "#a8a29e"
+            : "#c084fc";
+          ctx.beginPath();
+          ctx.moveTo(0, -e.r - 2);
+          ctx.lineTo(e.r + 3, 0);
+          ctx.lineTo(0, e.r + 2);
+          ctx.lineTo(-e.r - 3, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
       }
 
       const bw = e.kind === "shield_rusher" ? 34 : 28;
